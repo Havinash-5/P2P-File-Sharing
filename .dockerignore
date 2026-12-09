@@ -1,0 +1,8 @@
+# The image only copies runtime requirements and the application package.
+*
+!Dockerfile
+!requirements.txt
+!napster/
+!napster/**
+**/__pycache__/
+**/*.pyc

@@ -1,0 +1,104 @@
+# One directory and six peers on a private Docker network.
+#
+#   peer1..peer5  hold the test file: one read-only copy of data/shared is mounted
+#                 into all five (create it first: python scripts/make_testfile.py)
+#   Every peer has its own named /data volume for uploaded files, downloads and
+#   checkpoints. Each peer can upload/serve files and download through its CLI.
+#   peer6 is the initial downloader in the existing demonstration.
+#
+# Host ports (for the CLI and the experiment script): directory 8000, peerN 800N.
+# Upload limit per peer: RATE_LIMIT_MIBPS=16 docker compose up -d   (default: unlimited)
+
+# Fixed project name: containers are napster-<service>-1 whatever the folder is called.
+name: napster
+
+x-peer: &peer
+  build: .
+  image: napster:latest
+  command: ["python", "-m", "napster.peer"]
+  depends_on:
+    directory:
+      condition: service_healthy
+  networks: [napnet]
+  stop_grace_period: 10s
+
+# The test file, mounted read-only into peer1..peer5. create_host_path: false makes Compose
+# stop with an error if data/shared does not exist yet, instead of silently creating an
+# empty, root-owned folder (run python scripts/make_testfile.py first).
+x-shared: &shared
+  type: bind
+  source: ./data/shared
+  target: /shared
+  read_only: true
+  bind:
+    create_host_path: false
+
+x-peer-env: &peer-env
+  DIRECTORY_URL: http://directory:8000
+  DATA_DIR: /data
+  RATE_LIMIT_MIBPS: ${RATE_LIMIT_MIBPS:-0}
+
+services:
+  directory:
+    build: .
+    image: napster:latest
+    command: ["python", "-m", "napster.directory"]
+    environment:
+      DB_PATH: /data/directory.db
+    volumes:
+      - directory-data:/data
+    ports: ["8000:8000"]
+    networks: [napnet]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  peer1:
+    <<: *peer
+    environment: {<<: *peer-env, PEER_ID: peer1, ADVERTISE_URL: "http://peer1:8000", SHARED_DIR: /shared}
+    volumes: [*shared, "peer1-data:/data"]
+    ports: ["8001:8000"]
+
+  peer2:
+    <<: *peer
+    environment: {<<: *peer-env, PEER_ID: peer2, ADVERTISE_URL: "http://peer2:8000", SHARED_DIR: /shared}
+    volumes: [*shared, "peer2-data:/data"]
+    ports: ["8002:8000"]
+
+  peer3:
+    <<: *peer
+    environment: {<<: *peer-env, PEER_ID: peer3, ADVERTISE_URL: "http://peer3:8000", SHARED_DIR: /shared}
+    volumes: [*shared, "peer3-data:/data"]
+    ports: ["8003:8000"]
+
+  peer4:
+    <<: *peer
+    environment: {<<: *peer-env, PEER_ID: peer4, ADVERTISE_URL: "http://peer4:8000", SHARED_DIR: /shared}
+    volumes: [*shared, "peer4-data:/data"]
+    ports: ["8004:8000"]
+
+  peer5:
+    <<: *peer
+    environment: {<<: *peer-env, PEER_ID: peer5, ADVERTISE_URL: "http://peer5:8000", SHARED_DIR: /shared}
+    volumes: [*shared, "peer5-data:/data"]
+    ports: ["8005:8000"]
+
+  peer6:
+    <<: *peer
+    environment: {<<: *peer-env, PEER_ID: peer6, ADVERTISE_URL: "http://peer6:8000"}
+    volumes: ["peer6-data:/data"]
+    ports: ["8006:8000"]
+
+volumes:
+  directory-data:
+  peer1-data:
+  peer2-data:
+  peer3-data:
+  peer4-data:
+  peer5-data:
+  peer6-data:
+
+networks:
+  napnet:

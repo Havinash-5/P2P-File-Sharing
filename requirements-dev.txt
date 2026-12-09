@@ -1,0 +1,4 @@
+# Extra tools for tests, experiments and plots (local venv only).
+-r requirements.txt
+pytest==9.1.1
+matplotlib==3.11.2
